@@ -17,6 +17,7 @@ logs of the last 30 runs in ${XDG_STATE_HOME:-~/.local/state}/omarchy-sessions/l
 """
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -54,7 +55,43 @@ def progress(fraction, done, total):
     print(f"progress {max(0.0, min(1.0, fraction)):.2f} {done}/{total}", flush=True)
 
 
+# hypr-layout writes its run log here; runs we started are the ones whose
+# first line names our temporary snapshot or plan file.
+HYPR_LAYOUT_LOGS = [os.path.join(os.path.expanduser("~/.local/state/hypr-layout"), n)
+                    for n in ("last-run.log", "previous-run.log")]
+OUR_HYPR_LAYOUT_RUN = re.compile(r"^hypr-layout -f \S*/tmp\w+/(snap|plan)\.json ")
+OLD_SAVE_TRACE = re.compile(r"^\d\d:\d\d:\d\d   \[save\] (saved |  ws)")
+
+
+def forget_old_traces():
+    """Delete logs written by 1.0.3 and earlier, which could hold window titles
+    from every workspace: our save logs copied hypr-layout's whole capture, and
+    hypr-layout kept its own run log of our runs."""
+    for path in HYPR_LAYOUT_LOGS:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                first = f.readline()
+            if OUR_HYPR_LAYOUT_RUN.match(first):
+                os.remove(path)
+        except OSError:
+            pass
+    try:
+        names = [n for n in os.listdir(LOGS) if n.endswith(".log")]
+    except OSError:
+        return
+    for n in names:
+        path = os.path.join(LOGS, n)
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                old = any(OLD_SAVE_TRACE.match(line) for line in f)
+            if old:
+                os.remove(path)
+        except OSError:
+            pass
+
+
 def keep_log(action, name):
+    forget_old_traces()
     try:
         os.makedirs(LOGS, exist_ok=True)
         path = os.path.join(LOGS, f"{time.strftime('%Y%m%d-%H%M%S')}-{action}-{name}.log")
@@ -210,15 +247,24 @@ def strip_process_fields(entry):
 
 # ---------------------------------------------------------------- hypr-layout
 
-def run_hypr_layout(args, label, workspace=None):
+def run_hypr_layout(args, label, workspace=None, quiet=False):
+    """Run the vendored hypr-layout. quiet: keep its output out of our log
+    (a save prints window titles); only failures are logged."""
     cmd = ["python3", "-I", HYPR_LAYOUT] + args
     env = dict(os.environ)
     env["HYPR_LAYOUT_NO_NOTIFY"] = "1"          # local patch: the panel notifies, not hypr-layout
     env["HYPR_LAYOUT_NO_LAUNCH"] = "1"          # local patch: hypr-layout never starts apps
+    env["HYPR_LAYOUT_NO_RUN_LOG"] = "1"         # local patch: no trace file of its own
     if workspace is not None:
         env["HYPR_LAYOUT_POOL_WORKSPACE"] = str(workspace)   # local patch, see vendor/
     log(f"$ {' '.join(shlex.quote(a) for a in cmd)}")
     r = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    if quiet:
+        log(f"  [{label}] exit {r.returncode}")
+        if r.returncode != 0:
+            for line in r.stderr.splitlines():
+                log(f"  [{label}] {line}")
+        return r
     for line in (r.stdout + r.stderr).splitlines():
         log(f"  [{label}] {line}")
     return r
@@ -260,7 +306,8 @@ def cmd_save(name):
     log(f"save {name!r} from workspace {ws}")
     with tempfile.TemporaryDirectory() as tmp:
         snap = os.path.join(tmp, "snap.json")
-        r = run_hypr_layout(["-f", snap, "save", "--floating"], "save")
+        r = run_hypr_layout(["-f", snap, "save", "--floating"], "save",
+                            workspace=ws, quiet=True)
         if r.returncode != 0 or not os.path.exists(snap):
             die("hypr-layout could not save the layout")
         with open(snap, encoding="utf-8") as f:

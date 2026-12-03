@@ -670,7 +670,12 @@ def cmd_save(args):
         args.file = named_path(ask_name())
     layout_monitors = json.loads(sock_command("j/monitors"))
     entries, skipped = [], []
+    # omarchy-sessions: capture only this workspace; nothing from the others is
+    # read, written or printed.
+    only = os.environ.get("HYPR_LAYOUT_POOL_WORKSPACE")
     for c in clients():
+        if only and workspace_of(c) != only:
+            continue
         cls = c.get("class") or c.get("initialClass") or "?"
         if cls in SKIP_CLASSES:
             skipped.append(f"{cls}: internal")
@@ -2459,7 +2464,9 @@ def main():
         cmd_log(args)             # needs neither a socket nor a running replay
         return
     SOCKET_DIR = instance_dir()
-    if args.cmd in ("save", "restore", "spill", "tuck"):
+    # omarchy-sessions: no run log of our own (window titles must not persist).
+    if args.cmd in ("save", "restore", "spill", "tuck") \
+            and not os.environ.get("HYPR_LAYOUT_NO_RUN_LOG"):
         # Only a run that changes something logs; `show` and `layouts` must not
         # push the trace of the replay you are trying to read out of the way.
         log_open()

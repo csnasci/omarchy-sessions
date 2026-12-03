@@ -36,7 +36,7 @@ Apps are only ever started through an installed `.desktop` entry. An app with no
 
 Windows on other workspaces are never moved or closed. During the launch the plugin turns Hyprland's `misc:focus_on_activate` off, so an app cannot pull you to another workspace, and turns it back on afterwards.
 
-Sessions live in `~/.local/share/omarchy-sessions/<name>.json`. Logs of the last 30 runs live in `~/.local/state/omarchy-sessions/logs/`.
+Sessions live in `~/.local/share/omarchy-sessions/<name>.json`. Logs of the last 30 runs live in `~/.local/state/omarchy-sessions/logs/`. Saving reads only the current workspace, and the logs hold app classes, never window titles. Version 1.0.4 deletes the older logs that could hold titles from other workspaces.
 
 ## Keyboard and scripts
 
@@ -89,11 +89,12 @@ rm -rf ~/.local/share/omarchy-sessions ~/.local/state/omarchy-sessions   # saved
 
 ## Credits
 
-The layout engine is a vendored copy of [hypr-layout](https://github.com/leftydevkit/hypr-layout) by leftydevkit (MIT, commit `f51756f`), with three local changes listed in [`vendor/hypr-layout.patch`](vendor/hypr-layout.patch):
+The layout engine is a vendored copy of [hypr-layout](https://github.com/leftydevkit/hypr-layout) by leftydevkit (MIT, commit `f51756f`), with local changes listed in [`vendor/hypr-layout.patch`](vendor/hypr-layout.patch):
 
 1. Floating windows are no longer counted as tiles, so arrangement is not skipped ([leftydevkit/hypr-layout#1](https://github.com/leftydevkit/hypr-layout/issues/1)).
 2. `splitratio` is applied as an exact value. On Hyprland 0.56 a bare value is a delta (same issue).
-3. `HYPR_LAYOUT_POOL_WORKSPACE` limits window reuse to one workspace.
+3. `HYPR_LAYOUT_POOL_WORKSPACE` limits window reuse, and saving, to one workspace.
+4. `HYPR_LAYOUT_NO_NOTIFY`, `HYPR_LAYOUT_NO_LAUNCH` and `HYPR_LAYOUT_NO_RUN_LOG` turn off its notifications, its app launching and its own run log; the plugin handles those itself.
 
 Its license is in [`vendor/LICENSE.hypr-layout`](vendor/LICENSE.hypr-layout).
 
