@@ -55,26 +55,13 @@ def progress(fraction, done, total):
     print(f"progress {max(0.0, min(1.0, fraction)):.2f} {done}/{total}", flush=True)
 
 
-# hypr-layout writes its run log here; runs we started are the ones whose
-# first line names our temporary snapshot or plan file.
-HYPR_LAYOUT_LOGS = [os.path.join(os.path.expanduser("~/.local/state/hypr-layout"), n)
-                    for n in ("last-run.log", "previous-run.log")]
-OUR_HYPR_LAYOUT_RUN = re.compile(r"^hypr-layout -f \S*/tmp\w+/(snap|plan)\.json ")
 OLD_SAVE_TRACE = re.compile(r"^\d\d:\d\d:\d\d   \[save\] (saved |  ws)")
 
 
 def forget_old_traces():
-    """Delete logs written by 1.0.3 and earlier, which could hold window titles
-    from every workspace: our save logs copied hypr-layout's whole capture, and
-    hypr-layout kept its own run log of our runs."""
-    for path in HYPR_LAYOUT_LOGS:
-        try:
-            with open(path, encoding="utf-8", errors="replace") as f:
-                first = f.readline()
-            if OUR_HYPR_LAYOUT_RUN.match(first):
-                os.remove(path)
-        except OSError:
-            pass
+    """Delete our own logs written by 1.0.3 and earlier, which copied
+    hypr-layout's whole capture and so could hold window titles from every
+    workspace. Only files in our own log folder are touched."""
     try:
         names = [n for n in os.listdir(LOGS) if n.endswith(".log")]
     except OSError:

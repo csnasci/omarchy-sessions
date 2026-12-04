@@ -36,7 +36,7 @@ Apps are only ever started through an installed `.desktop` entry. An app with no
 
 Windows on other workspaces are never moved or closed. During the launch the plugin turns Hyprland's `misc:focus_on_activate` off, so an app cannot pull you to another workspace, and turns it back on afterwards.
 
-Sessions live in `~/.local/share/omarchy-sessions/<name>.json`. Logs of the last 30 runs live in `~/.local/state/omarchy-sessions/logs/`. Saving reads only the current workspace, and the logs hold app classes, never window titles. Version 1.0.4 deletes the older logs that could hold titles from other workspaces.
+Sessions live in `~/.local/share/omarchy-sessions/<name>.json`. Logs of the last 30 runs live in `~/.local/state/omarchy-sessions/logs/`. Saving reads only the current workspace, and the logs hold app classes, never window titles. Since 1.0.4 the plugin deletes its own older logs that could hold titles from other workspaces. Versions up to 1.0.3 also let the bundled hypr-layout keep its run log in `~/.local/state/hypr-layout/`; the plugin leaves that folder alone, so delete it yourself if you don't use hypr-layout on its own.
 
 ## Keyboard and scripts
 
