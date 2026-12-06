@@ -15,6 +15,8 @@ rebuild the arrangement. Windows already open elsewhere are never touched.
 Sessions live in ${XDG_DATA_HOME:-~/.local/share}/omarchy-sessions/<name>.json;
 logs of the last 30 runs in ${XDG_STATE_HOME:-~/.local/state}/omarchy-sessions/logs.
 """
+import contextlib
+import fcntl
 import json
 import os
 import re
@@ -110,6 +112,35 @@ def check_name(name):
 
 def session_path(name):
     return os.path.join(DATA, name + ".json")
+
+
+@contextlib.contextmanager
+def sessions_locked():
+    """Serialize every change to the sessions folder (panel and CLI may race)."""
+    os.makedirs(DATA, exist_ok=True)
+    fd = os.open(os.path.join(DATA, ".lock"), os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def write_session(name, session):
+    """Publish a session atomically through a private, uniquely named temp file."""
+    with sessions_locked():
+        fd, tmp = tempfile.mkstemp(dir=DATA, prefix=f".{name}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(session, f, indent=2, ensure_ascii=False)
+                f.write("\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, session_path(name))
+        except BaseException:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(tmp)
+            raise
 
 
 # ---------------------------------------------------------------- hyprland
@@ -312,12 +343,7 @@ def cmd_save(name):
             log(f"  {e['class']!r} -> no .desktop entry: it will not be relaunched")
     session = {"format": FORMAT, "name": name, "saved_at": full.get("saved_at"),
                "workspace": ws, "monitors": full.get("monitors"), "entries": entries}
-    os.makedirs(DATA, exist_ok=True)
-    tmp = session_path(name) + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(session, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.replace(tmp, session_path(name))
+    write_session(name, session)
     print(f"saved {len(entries)} windows from workspace {ws}")
 
 
@@ -454,10 +480,8 @@ def cmd_restore(name):
 
 
 def cmd_delete(name):
-    try:
+    with sessions_locked(), contextlib.suppress(FileNotFoundError):
         os.remove(session_path(name))
-    except FileNotFoundError:
-        pass
 
 
 def main():
